@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Secrets
+.env
+.env.*
+
+# Houdini autosaves and crash files
+backup/
+*.hip.bak
+crash.*
+
+# Local Claude Code settings
+.claude/settings.local.json

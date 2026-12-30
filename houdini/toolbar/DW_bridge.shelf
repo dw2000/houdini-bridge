@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shelfDocument>
+  <!-- Controls for the Claude bridge (houdini_bridge). Loaded from the
+ houdini-bridge package. Add it to a shelf set with the + button at the right
+ end of the shelf tabs: Shelves > DW Bridge. -->
+
+  <toolshelf name="DW_bridge" label="DW Bridge">
+    <memberTool name="DW_bridge_pause"/>
+    <memberTool name="DW_bridge_stop"/>
+    <memberTool name="DW_bridge_backup"/>
+    <memberTool name="DW_bridge_reload"/>
+  </toolshelf>
+
+  <tool name="DW_bridge_pause" label="Pause / Resume" icon="BUTTONS_pause">
+    <helpText><![CDATA[Pause the Claude bridge: Claude cannot run code in this session until you click again to resume. Calls that are still waiting are dropped. A call that is already running is not interrupted. The status bar shows the new state.]]></helpText>
+    <script scriptType="python"><![CDATA[import houdini_bridge
+houdini_bridge.toggle_pause()
+]]></script>
+  </tool>
+
+  <tool name="DW_bridge_stop" label="Stop / Start" icon="BUTTONS_stop">
+    <helpText><![CDATA[Stop the Claude bridge: Claude cannot reach this session, and calls that are still waiting are dropped. Click again to start it. Variables from earlier calls and a pause are kept.]]></helpText>
+    <script scriptType="python"><![CDATA[import houdini_bridge
+houdini_bridge.toggle_running()
+]]></script>
+  </tool>
+
+  <tool name="DW_bridge_backup" label="Backup Scene" icon="BUTTONS_save">
+    <helpText><![CDATA[Save a timestamped copy of the scene as it is right now, unsaved changes included. The open scene keeps its name and unsaved state. The status bar shows where the copy went.]]></helpText>
+    <script scriptType="python"><![CDATA[import houdini_bridge
+houdini_bridge.backup_tool()
+]]></script>
+  </tool>
+
+  <tool name="DW_bridge_reload" label="Reload Python" icon="BUTTONS_reload">
+    <helpText><![CDATA[Reload every Python module whose file changed on disk since this session loaded it, so shelf tools, menus, callbacks and existing objects run the new code without restarting Houdini. The status bar names what was reloaded. If a file has an error, nothing is changed and a message shows the error. Windows that are open were built by the old code: close and reopen them. Does not reload shelves or HDAs. Runs DW_pyreload from the pipeline library.]]></helpText>
+    <script scriptType="python"><![CDATA[import houdini_bridge
+houdini_bridge.reload_python_tool()
+]]></script>
+  </tool>
+</shelfDocument>
