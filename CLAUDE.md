@@ -63,9 +63,16 @@ session you pick.
 - `--result JOB` shows what became of a job. It reads a file, so it works
   while Houdini is busy, stopped or closed, for 14 days. `--jobs` lists
   recent jobs, for when an id was lost.
-- `--cancel JOB` stops a job that is stuck. It works on Python code such as
-  an endless loop. One long Houdini operation, such as a cook, only stops
-  when it returns to Python.
+- `--cancel JOB` stops a job that is stuck. Python code such as an endless
+  loop stops at once. If the job is still running a second later it is inside
+  one Houdini operation, usually a cook, and `--cancel` then presses Esc in
+  that Houdini, which stops a cook in about a second. An operation that does
+  not check for Esc only stops when it returns to Python.
+- `--esc --session ID` presses Esc in that Houdini, for a cook that no job of
+  yours started: one the user began, or one that started after your job ended
+  because a node you changed is displayed. Windows only. If nothing is
+  cooking, Houdini's interface gets the keypress, where it can close a
+  dialog or leave a viewport tool, so send it only to a session that is busy.
 - Output over 20000 characters has its middle cut and the full text is saved
   to a file named on stderr. Change the limit with `--max-output`.
 - After editing a Python module that Houdini has imported, reload it there.
@@ -315,6 +322,14 @@ were run before it moved out of this repo, the rest after:
 Confirmed in 22.0.508 on 2026-12-29, for the bridge after the same audit:
 `--cancel` on a job that holds Python and can't be reached gives exit 6 and
 says it is running, and a script that ends with `sys.exit(0)` gives exit 0.
+
+Confirmed in 22.0.508 on 2026-12-30, for Esc: a 28 s wrangle cook started by
+a job ended 0.4 s after `--esc`, with `hou.OperationFailed` in the job, and
+`--cancel` on the same job ended it in about 2 s. The same cook without Esc
+ran its 28 s. Esc sent to an idle Houdini left it working. Not tried: a cook
+the user started by hand, and node types other than a wrangle. (The same
+day a VDB Reshape SDF cook ran for 15 minutes and stopped when the user
+pressed Esc on the keyboard; a posted Esc was not tried on it.)
 
 Not confirmed:
 

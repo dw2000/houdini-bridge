@@ -143,7 +143,7 @@ run the new code:
 | 2 | Bad arguments, empty script or unknown job | Read the message. |
 | 4 | An id is missing, or that session is gone; nothing ran | See above. Ask the user if your session is gone. |
 | 5 | Houdini was busy; the code was withdrawn and will never run | Safe to send again later. |
-| 6 | Still running | Do not send it again. `--result JOB --wait 60`, or `--cancel JOB` if it is stuck. |
+| 6 | Still running | Do not send it again. `--result JOB --wait 60`, or `--cancel JOB` if it is stuck. `--cancel` stops Python code at once, and after a second it presses Esc in that Houdini, which stops a cook. |
 | 7 | Another scene is open now; nothing ran | Your variables may point at deleted nodes. Make sure this is the scene the user means, and look again before you edit. |
 | 8 | Houdini quit or crashed | The message says whether your code had started. If it had, tell the user and don't re-send it. |
 | 9 | The user paused the bridge | Stop and ask them. |
@@ -165,6 +165,12 @@ If your shell killed the call, `hou_send --jobs` lists recent jobs, and
 - Do not send long cooks, sims or caches. They freeze the user's UI. Run
   those in a separate `hython` process instead; note that each hython uses a
   licence seat and cannot see unsaved changes in the live session.
+- If a cook freezes Houdini anyway, stop it: `--cancel JOB` when your job
+  is still running, or `--esc --session ID` when the job has ended and a
+  node you changed is cooking for the viewport. Both press Esc in that
+  Houdini. Don't send `--esc` to a session that is not busy: its interface
+  gets the keypress. When you can't tell how long a new network takes, time
+  it in hython on a `--backup` copy first.
 
 ## What the user sees
 

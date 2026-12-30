@@ -7,6 +7,7 @@
     python hou_send.py -s ID --ping                    flash a message in that Houdini window
     python hou_send.py --result JOB [--wait SECONDS]   what became of a job
     python hou_send.py --cancel JOB                    stop a job that is stuck
+    python hou_send.py -s ID --esc                     press Esc in that Houdini, to stop a cook
     python hou_send.py --jobs                          recent jobs
 
 ID and SCENE come from --list. Both are always required, so code can't land in
@@ -268,9 +269,41 @@ def show_result(job, wait):
     return report(found)
 
 
+def press_escape(entry):
+    """Has that Houdini post Esc to its own windows, which interrupts a cook.
+    Returns how many windows got it, or None if the session did not answer."""
+    sock, info = connect(entry)
+    if sock is None:
+        return None
+    try:
+        protocol.send_msg(sock, {"op": "esc"})
+        reply = protocol.recv_msg(sock) or {}
+        return reply.get("windows", 0) if reply.get("status") == "esc" else None
+    except (OSError, protocol.BridgeError, ValueError):
+        return None
+    finally:
+        sock.close()
+
+
+def escape(entry):
+    sock, info = connect(entry)
+    if sock is None:
+        return explain_unreachable(info)
+    sock.close()
+    windows = press_escape(entry)
+    if not windows:
+        err("Esc was not sent: session %s %s." % (entry["id"], (
+            "did not take the request. If its bridge is older than this file, send "
+            "houdini_bridge.restart()" if windows is None else "has no window to take it")))
+        return 10 if windows is None else 1
+    err("Esc sent to session %s. A cook there stops within about a second;" % entry["id"],
+        "if nothing was cooking, Houdini's interface gets the keypress instead.")
+    return 0
+
+
 def cancel(job):
     start = protocol.read_record(job, "start")
-    reply, silent = None, []
+    reply, silent, session = None, [], None
     for entry in open_houdinis():
         # A job that is still waiting has no record, so ask every session.
         if start and entry["id"] != start.get("id"):
@@ -288,23 +321,32 @@ def cancel(job):
         finally:
             sock.close()
         if reply and reply.get("status") != "not_running":
+            session = entry
             break
     status = reply.get("status") if reply else None
     if status == "withdrawn":
         err("Job %s had not started. It is withdrawn and will never run." % job)
         return 0
     if status == "cancelling":
-        deadline = time.time() + 5.0
-        while time.time() < deadline:
+        # Python code stops at once. A job that is still running after a
+        # second is inside one Houdini operation, usually a cook, and Esc is
+        # what stops that. It is held back until then because an Esc that no
+        # cook takes goes to Houdini's interface.
+        started, pressed, tries = time.time(), None, 0
+        while time.time() < started + 8.0:
             found = job_status(job)
             if found["status"] != "running":
                 report(found)
-                err("Job %s has ended. Edits it made before that are still in the scene." % job)
+                err("Job %s has ended%s. Edits it made before that are still in the scene." % (
+                    job, ", after Esc was sent to Houdini" if pressed else ""))
                 return 0
+            if not pressed and tries < 3 and time.time() > started + 1.0:
+                pressed, tries = press_escape(session), tries + 1
             time.sleep(0.1)
-        err("Job %s was told to stop but has not reacted yet." % job,
-            "It is probably inside one long Houdini operation, such as a cook, and will stop",
-            "when that returns to Python. Check with --result %s." % job)
+        err("Job %s was told to stop%s but has not reacted yet." % (
+                job, ", and Esc was sent to Houdini," if pressed else ""),
+            "It is probably inside one long Houdini operation that does not check for Esc,",
+            "and will stop when that returns to Python. Check with --result %s." % job)
         return 6
     found = job_status(job)
     if found["status"] == "running":
@@ -375,6 +417,8 @@ def parse_arguments():
                         help="show what became of a job")
     action.add_argument("--cancel", metavar="JOB", type=job_id,
                         help="stop a running job, or withdraw a waiting one")
+    action.add_argument("--esc", action="store_true",
+                        help="press Esc in the session, to interrupt a cook")
     parser.add_argument("--wait", type=seconds, default=0.0,
                         help="with --result: seconds to wait for the job to finish")
     parser.add_argument("--backup", action="store_true",
@@ -388,7 +432,7 @@ def parse_arguments():
                         help="characters of output to return (default 20000)")
     args = parser.parse_args()
     if args.script and (args.list or args.jobs or args.ping or args.undo or args.result
-                        or args.cancel):
+                        or args.cancel or args.esc):
         parser.error("a script can't be combined with that option")
     return args
 
@@ -413,7 +457,7 @@ def main():
         return cancel(args.cancel)
 
     code = None
-    if not args.ping and not args.undo:
+    if not args.ping and not args.undo and not args.esc:
         try:
             if args.script:
                 with open(args.script, encoding="utf-8-sig") as f:
@@ -430,6 +474,8 @@ def main():
     entry, problem = find_session(args.session)
     if entry is None:
         return problem
+    if args.esc:
+        return escape(entry)
     if args.ping:
         reply = submit(entry, "ping", args)
     elif args.undo:

@@ -31,6 +31,36 @@ DEFAULT_MAX_OUTPUT = 20000
 MAX_CONNECTIONS = 32
 
 
+def press_escape():
+    """Posts an Esc keypress to every visible top-level window of this
+    process, which is how a cook is interrupted from outside: Houdini looks
+    for Esc in its window messages while it cooks. Returns how many windows
+    got it. Safe on any thread; it calls nothing in hou."""
+    if os.name != "nt":
+        return 0
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                    wintypes.LPARAM]
+    pid, windows = os.getpid(), []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(window, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(window):
+            windows.append(window)
+        return True
+
+    user32.EnumWindows(collect, 0)
+    key_down, key_up, escape = 0x0100, 0x0101, 0x1B
+    scan = user32.MapVirtualKeyW(escape, 0) << 16
+    for window in windows:
+        user32.PostMessageW(window, key_down, escape, 1 | scan)
+        user32.PostMessageW(window, key_up, escape, 1 | scan | (0xC0 << 24))
+    return len(windows)
+
+
 class Job(object):
     """One request for the main thread: run code, undo a job, or ping.
 
@@ -481,6 +511,17 @@ class Bridge(object):
         self._log("cancel job %s: %s" % (job_id, status))
         return dict(self._info(), status=status, job=job_id)
 
+    def _op_esc(self, request):
+        """Runs on a network thread. Works with or without a job: the cook
+        may be one the user started."""
+        try:
+            windows = press_escape()
+        except Exception:
+            self._log("esc failed:\n" + traceback.format_exc())
+            windows = 0
+        self._log("esc: posted to %d windows" % windows)
+        return dict(self._info(), status="esc", windows=windows)
+
     # --- network threads ---------------------------------------------------
 
     def _accept_loop(self):
@@ -522,6 +563,8 @@ class Bridge(object):
         op = request.get("op")
         if op == "cancel":
             return self._op_cancel(request)
+        if op == "esc":
+            return self._op_esc(request)
         if op not in ("run", "undo", "ping"):
             return dict(self._info(), status="bad_request", output="unknown op %r" % (op,))
         try:

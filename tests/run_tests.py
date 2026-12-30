@@ -616,6 +616,46 @@ def cancel_runaway(t):
             a.value("sent[-1:]") == "[None]", a.value("sent"))
 
 
+@case
+def esc(t):
+    a = t.session()
+    a.run("from houdini_bridge import server\npressed = []\n"
+          "server.press_escape = lambda: (pressed.append(1), 2)[1]")
+    rc, _, errtext = t.send(None, "--esc", "-s", a.id)
+    t.check("--esc: exit 0, says it was sent", rc == 0 and "Esc sent" in errtext, (rc, errtext))
+    t.check("the session pressed it once", a.value("len(pressed)") == "1")
+    t.check("--esc needs a session: exit 4", t.send(None, "--esc")[0] == 4)
+    t.check("--esc with a script: exit 2", t.send("print(1)", "--esc", "-s", a.id, "x.py")[0] == 2)
+    a.flag("busy")
+    rc, _, errtext = t.send(None, "--esc", "-s", a.id)
+    a.unflag("busy")
+    t.check("--esc while Houdini is busy: still sent",
+            rc == 0 and a.value("len(pressed)") == "2", (rc, errtext))
+
+    # A Python loop stops by itself: no Esc. A call outside Python does not,
+    # so Esc follows after a second.
+    scene = a.scene()
+    running = t.popen("while True: pass", "-s", a.id, "--scene", scene)
+    job = job_of(running.stderr.readline().decode())
+    time.sleep(0.5)
+    rc, _, errtext = t.send(None, "--cancel", job)
+    t.finish(running)
+    t.check("cancelling Python code sends no Esc",
+            rc == 0 and "Esc" not in errtext and a.value("len(pressed)") == "2", (rc, errtext))
+    stuck = "import ctypes; ctypes.WinDLL('kernel32').Sleep(3000)"
+    running = t.popen(stuck, "-s", a.id, "--scene", scene)
+    job = job_of(running.stderr.readline().decode())
+    time.sleep(0.5)
+    rc, _, errtext = t.send(None, "--cancel", job)
+    t.finish(running)
+    t.check("cancelling a job outside Python sends Esc once, and says so",
+            rc == 0 and "after Esc was sent" in errtext and a.value("len(pressed)") == "3",
+            (rc, errtext, a.value("len(pressed)")))
+    a.run("server.press_escape = lambda: 0")
+    rc, _, errtext = t.send(None, "--esc", "-s", a.id)
+    t.check("no window: exit 1, says so", rc == 1 and "no window" in errtext, (rc, errtext))
+
+
 # --- undo and backup --------------------------------------------------------
 
 @case
