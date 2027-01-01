@@ -88,6 +88,14 @@ the one the user means, ask them.
   draw the geometry yourself to see how it looks. The user has the viewport
   open and can look with no effort, so finish by saying in a line what is
   worth a look, such as proportions or shading.
+- Always save when you have finished editing a scene. Once the whole edit is
+  done and checked, send `hou.hipFile.save()` as its own call, confirm
+  `hou.hipFile.hasUnsavedChanges()` is False, and tell the user it is saved.
+  No need to ask: this is a standing rule, and it replaces the file on disk,
+  any other unsaved changes of the user's included. Hence `--backup` before
+  the first edit. Do not save if you only looked, or if the edit failed or is
+  half done. If the scene has never been saved (`hou.hipFile.isNewFile()`),
+  ask for a name and folder instead.
 - To take back a call, `hou_send --session ID --undo JOB`, only when its
   stderr said "undo entry: yes". It refuses if anything happened in Houdini
   since, so it cannot undo the user's work. If it refuses, don't work around
@@ -155,7 +163,7 @@ If your shell killed the call, `hou_send --jobs` lists recent jobs, and
 
 ## Things that would hurt the user
 
-- Ask before deleting nodes, saving over a .hip, or starting a render.
+- Ask before deleting nodes or starting a render.
 - Do not replace the scene (`hou.hipFile.load` or `clear`) or quit Houdini
   without asking. Their unsaved work is in that process. By default those
   calls hang on a save prompt, and `suppress_save_prompt=True` silently

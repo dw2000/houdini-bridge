@@ -174,7 +174,15 @@ to finish. Keep their sum about 10 s under the shell tool's own timeout.
 
 ## Rules
 
-- Ask before deleting nodes, saving over a .hip, or starting a render.
+- Ask before deleting nodes or starting a render.
+- Always save when you have finished editing a scene. Once the whole edit is
+  done and checked, send `hou.hipFile.save()` as its own call, confirm
+  `hou.hipFile.hasUnsavedChanges()` is False, and tell the user it is saved.
+  No need to ask: this is a standing rule, and it replaces the file on disk,
+  any other unsaved changes of the user's included. Hence `--backup` before
+  the first edit. Do not save if you only looked, or if the edit failed or is
+  half done. If the scene has never been saved (`hou.hipFile.isNewFile()`),
+  ask for a name and folder instead.
 - Never send code that opens a dialog or waits for the user, such as
   `hou.ui.displayMessage`. The call blocks until the user answers.
 - Never replace the scene (`hou.hipFile.load`/`clear`) or quit Houdini
